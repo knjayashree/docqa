@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocQA</title>
+<style>
+body{font:17px/1.6 Georgia,serif;max-width:40rem;margin:auto;padding:1.5rem;background:#fff;color:#14233b}
+input,button{font:inherit;box-sizing:border-box;width:100%;margin:.4rem 0;padding:.6rem}
+button{background:#14233b;color:#fff;border:0}
+mark{background:#ffe86b}
+</style>
+<h1>Ask your PDF</h1>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" name="pdf" accept=".pdf">
+  <input name="question" placeholder="Type a question about the document">
+  <button>Ask</button>
+</form>
+<p>{{ message }}</p>
+{% if result %}<h2>Answer</h2><p><mark>{{ result }}</mark></p>{% endif %}
+{% if passages %}<h2>Sources</h2>{% for p in passages %}<p><b>Page {{ p.page }}:</b> {{ p.text }}</p>{% endfor %}{% endif %}
