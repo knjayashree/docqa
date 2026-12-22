@@ -1,4 +1,5 @@
 flask
 pypdf
-scikit-learn
-anthropic
+fastembed
+numpy
+ollama

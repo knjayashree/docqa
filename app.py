@@ -24,7 +24,7 @@ def index():
                     message = "Upload a PDF first."
         except Exception as error:
             app.logger.exception(error)
-            message = "Something went wrong. Check the file or API key and try again."
+            message = "Something went wrong. Check the file and that Ollama is running."
     return render_template("index.html", result=result, passages=passages, message=message)
 
 

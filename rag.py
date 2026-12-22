@@ -1,42 +1,47 @@
 import os
+from functools import lru_cache
+
+import numpy as np
+import ollama
+from fastembed import TextEmbedding
 from pypdf import PdfReader
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+
+
+@lru_cache
+def embedder():
+    return TextEmbedding("BAAI/bge-small-en-v1.5")
 
 
 def load_chunks(file, size=120, overlap=30):
-    """Read a PDF and split each page into overlapping word chunks."""
+    """Split a PDF into overlapping chunks and embed each one."""
     chunks = []
     for number, page in enumerate(PdfReader(file).pages, 1):
         words = (page.extract_text() or "").split()
         for i in range(0, len(words), size - overlap):
             chunks.append({"page": number, "text": " ".join(words[i:i + size])})
+    for chunk, vector in zip(chunks, embedder().embed([c["text"] for c in chunks])):
+        chunk["vector"] = vector
     return chunks
 
 
 def retrieve(question, chunks, k=3):
-    """Return the k chunks most similar to the question."""
+    """Return the k chunks closest in meaning to the question."""
     if not chunks:
         return []
-    vectorizer = TfidfVectorizer(stop_words="english")
-    matrix = vectorizer.fit_transform([c["text"] for c in chunks])
-    scores = cosine_similarity(vectorizer.transform([question]), matrix)[0]
-    best = scores.argsort()[::-1][:k]
-    return [chunks[i] for i in best if scores[i] > 0]
+    query = next(iter(embedder().query_embed(question)))
+    matrix = np.array([c["vector"] for c in chunks])
+    scores = matrix @ query / (np.linalg.norm(matrix, axis=1) * np.linalg.norm(query))
+    return [chunks[i] for i in scores.argsort()[::-1][:k]]
 
 
 def answer(question, passages):
-    """Write an answer with an LLM if a key is set, else return the best passage."""
-    if not passages:
-        return "Nothing in the document matches that question."
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        return passages[0]["text"]
-    from anthropic import Anthropic
+    """Generate an answer grounded in the retrieved passages."""
     context = "\n\n".join(f"[page {p['page']}] {p['text']}" for p in passages)
-    reply = Anthropic().messages.create(
-        model=os.getenv("MODEL", "claude-haiku-5-5"),
-        max_tokens=500,
-        system="Answer only from the context and cite page numbers. Say if it is not there.",
-        messages=[{"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"}],
+    reply = ollama.chat(
+        model=os.getenv("MODEL", "llama3.2"),
+        messages=[
+            {"role": "system", "content": "Answer only from the context and cite page numbers. If it is not there, say so."},
+            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
+        ],
     )
-    return "".join(b.text for b in reply.content if b.type == "text")
+    return reply["message"]["content"]
